@@ -2,11 +2,13 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -111,6 +113,86 @@ func TestPickerCancellationReturnsErrorWithNoSelectedPath(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPickerViewKeepsSelectedRowVisibleInShortTerminal(t *testing.T) {
+	model := newPickerModel(manyPickerOptions(20))
+	model = updatePicker(t, model, tea.WindowSizeMsg{Width: 80, Height: 6})
+
+	for step := 0; step < 25; step++ {
+		lines := pickerViewLines(model)
+		if len(lines) > 6 {
+			t.Fatalf("step %d: expected view to fit 6 rows, got %d:\n%s", step, len(lines), strings.Join(lines, "\n"))
+		}
+		want := "> " + model.options[model.selectedIndex].Label + " "
+		if !containsLinePrefix(lines, want) {
+			t.Fatalf("step %d: expected selected row %q in view, got:\n%s", step, want, strings.Join(lines, "\n"))
+		}
+		model = updatePicker(t, model, key(tea.KeyDown, ""))
+	}
+}
+
+func TestPickerViewShowsHowManyRowsAreHidden(t *testing.T) {
+	model := newPickerModel(manyPickerOptions(20))
+	model = updatePicker(t, model, tea.WindowSizeMsg{Width: 80, Height: 6})
+	for range 10 {
+		model = updatePicker(t, model, key(tea.KeyDown, ""))
+	}
+
+	view := strings.Join(pickerViewLines(model), "\n")
+	if !strings.Contains(view, "↑ 9 more") || !strings.Contains(view, "↓ 9 more") {
+		t.Fatalf("expected hidden row counts above and below, got:\n%s", view)
+	}
+}
+
+func TestPickerViewShowsAllRowsWhenTheyFit(t *testing.T) {
+	model := newPickerModel(testPickerOptions())
+	model = updatePicker(t, model, tea.WindowSizeMsg{Width: 80, Height: 24})
+
+	view := strings.Join(pickerViewLines(model), "\n")
+	if strings.Contains(view, "more") {
+		t.Fatalf("expected no hidden row indicator, got:\n%s", view)
+	}
+	if !strings.Contains(view, "feature-beta") {
+		t.Fatalf("expected all rows, got:\n%s", view)
+	}
+}
+
+func TestPickerViewCutsRowsToTerminalWidth(t *testing.T) {
+	options := testPickerOptions()
+	options[2].Path = "/repo/" + strings.Repeat("very-long-directory/", 10) + "demo.feature-beta"
+	model := newPickerModel(options)
+	model = updatePicker(t, model, tea.WindowSizeMsg{Width: 40, Height: 24})
+
+	for _, line := range pickerViewLines(model) {
+		if width := lipgloss.Width(line); width > 40 {
+			t.Fatalf("expected rows no wider than 40 columns, got %d: %q", width, line)
+		}
+	}
+}
+
+func manyPickerOptions(count int) []PickerOption {
+	options := make([]PickerOption, count)
+	for i := range options {
+		label := fmt.Sprintf("feature-%02d", i)
+		options[i] = PickerOption{Label: label, Branch: label, Path: "/repo/demo." + label}
+	}
+	return options
+}
+
+func pickerViewLines(model pickerModel) []string {
+	view := ansiEscapePattern.ReplaceAllString(model.View().Content, "")
+	// Split like the renderer does: a trailing newline occupies its own terminal row.
+	return strings.Split(view, "\n")
+}
+
+func containsLinePrefix(lines []string, prefix string) bool {
+	for _, line := range lines {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func testPickerOptions() []PickerOption {
