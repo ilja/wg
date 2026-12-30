@@ -282,6 +282,10 @@ func (c *envCmd) Run(rt *runtime) error {
 
 func (c *setupCmd) Run(rt *runtime) error {
 	repo, err := rt.loadRepository()
+	if c.Name == "" && errors.Is(err, worktree.ErrNotRepository) {
+		_, _ = fmt.Fprintln(rt.stderr, "not a Git repository; nothing to set up")
+		return nil
+	}
 	if err != nil {
 		return err
 	}

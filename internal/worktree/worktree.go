@@ -2,7 +2,9 @@ package worktree
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -87,12 +89,32 @@ func ParsePorcelain(output string) ([]Entry, error) {
 	return entries, nil
 }
 
+// ErrNotRepository reports that a directory is not inside any Git repository.
+var ErrNotRepository = errors.New("not a Git repository")
+
+// insideRepository reports whether dir or a parent holds a .git entry, even a broken one.
+func insideRepository(dir string) bool {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
 func LoadRepository(ctx context.Context, runner git.Runner, cwd string) (Repository, error) {
 	rootResult, err := runner.Run(ctx, cwd, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return Repository{}, err
 	}
 	if rootResult.ExitCode != 0 {
+		if !insideRepository(cwd) {
+			return Repository{}, fmt.Errorf("%w: %s", ErrNotRepository, cwd)
+		}
 		return Repository{}, fmt.Errorf("git rev-parse --show-toplevel failed: %s", strings.TrimSpace(rootResult.Stderr))
 	}
 
