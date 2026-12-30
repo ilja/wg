@@ -5,8 +5,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
+// emptyHook does nothing. It records that a repository needs no setup.
+const emptyHook = "#!/bin/sh\n# This repository needs no worktree setup.\n"
+
+// InstallEmpty installs a hook that does nothing.
+func InstallEmpty(destinationPath string, force bool) error {
+	return installHook(strings.NewReader(emptyHook), 0o755, destinationPath, force)
+}
+
+// Install copies the setup template at sourcePath to destinationPath.
 func Install(sourcePath, destinationPath string, force bool) (returnErr error) {
 	source, err := os.Open(sourcePath)
 	if err != nil {
@@ -28,7 +38,10 @@ func Install(sourcePath, destinationPath string, force bool) (returnErr error) {
 	if !sourceInfo.Mode().IsRegular() {
 		return fmt.Errorf("setup template %q is not a regular file", sourcePath)
 	}
+	return installHook(source, sourceInfo.Mode().Perm()|0o100, destinationPath, force)
+}
 
+func installHook(content io.Reader, mode os.FileMode, destinationPath string, force bool) (returnErr error) {
 	parent := filepath.Dir(destinationPath)
 	if err := prepareDestinationParent(parent); err != nil {
 		return err
@@ -59,11 +72,11 @@ func Install(sourcePath, destinationPath string, force bool) (returnErr error) {
 		}
 	}()
 
-	if _, err := io.Copy(temporary, source); err != nil {
+	if _, err := io.Copy(temporary, content); err != nil {
 		_ = temporary.Close()
-		return fmt.Errorf("copy setup template %q: %w", sourcePath, err)
+		return fmt.Errorf("write temporary setup hook %q: %w", temporaryPath, err)
 	}
-	if err := temporary.Chmod(sourceInfo.Mode().Perm() | 0o100); err != nil {
+	if err := temporary.Chmod(mode); err != nil {
 		_ = temporary.Close()
 		return fmt.Errorf("make temporary setup hook executable: %w", err)
 	}

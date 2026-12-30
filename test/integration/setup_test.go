@@ -38,11 +38,30 @@ func TestSetupExistingGitWorktree(t *testing.T) {
 	}
 }
 
-func TestSetupMissingScriptFails(t *testing.T) {
+func TestSetupWithoutHookSucceedsAndTellsTheAgentWhatToAsk(t *testing.T) {
 	bin := buildWG(t)
 	repo := initRepo(t)
-	_, stderr, code := runWGCommand(t, bin, repo, "setup")
-	if code == 0 || !strings.Contains(stderr, "no .config/setup.sh found") {
-		t.Fatalf("expected missing script error, got exit %d: %s", code, stderr)
+	linked := addWorktree(t, repo, "feature-setup", "demo.feature-setup")
+
+	stdout, stderr, code := runWGCommand(t, bin, linked, "setup")
+
+	if code != 0 || stdout != "" {
+		t.Fatalf("expected a quiet success, got exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	hook := filepath.Join(mustCanonicalPath(t, repo), ".config", "setup.sh")
+	for _, want := range []string{hook, "Agent: ask the user", "`wg init`", "`wg init --empty`"} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("expected stderr to contain %q, got %q", want, stderr)
+		}
+	}
+}
+
+func TestSetupFailsWhenTheHookFails(t *testing.T) {
+	bin := buildWG(t)
+	repo := initRepo(t)
+	installSetupScript(t, repo, "#!/bin/sh\nexit 7\n")
+
+	if _, stderr, code := runWGCommand(t, bin, repo, "setup"); code == 0 || !strings.Contains(stderr, "exit code 7") {
+		t.Fatalf("expected the hook's failure, got exit %d: %s", code, stderr)
 	}
 }

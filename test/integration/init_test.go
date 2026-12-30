@@ -250,3 +250,30 @@ func TestInitRetainsHookWhenExcludeUpdateFails(t *testing.T) {
 	}
 	assertFileContent(t, filepath.Join(repo, ".config", "setup.sh"), "template\n")
 }
+
+func TestInitEmptyRecordsThatNoSetupIsNeeded(t *testing.T) {
+	bin := buildWG(t)
+	repo := initRepo(t)
+	linked := addWorktree(t, repo, "feature-empty", "demo.feature-empty")
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "no-template"))
+
+	stdout, stderr, code := runWGCommand(t, bin, linked, "init", "--empty")
+	if code != 0 || stderr != "" {
+		t.Fatalf("wg init --empty exited %d, stderr: %q", code, stderr)
+	}
+	hook := filepath.Join(repo, ".config", "setup.sh")
+	if !strings.Contains(stdout, "does nothing") || strings.Contains(stdout, "Tailor it") {
+		t.Fatalf("unexpected stdout: %q", stdout)
+	}
+	assertCleanStatus(t, repo)
+
+	if stdout, stderr, code := runWGCommand(t, bin, linked, "setup"); code != 0 || stdout+stderr != "" {
+		t.Fatalf("expected a silent setup, got exit %d: %q %q", code, stdout, stderr)
+	}
+
+	mustWriteFile(t, hook, "#!/bin/sh\necho mine\n")
+	if _, stderr, code := runWGCommand(t, bin, linked, "init", "--empty"); code == 0 || !strings.Contains(stderr, "already exists") {
+		t.Fatalf("expected an existing hook to be kept, got exit %d: %q", code, stderr)
+	}
+	assertFileContent(t, hook, "#!/bin/sh\necho mine\n")
+}

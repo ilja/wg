@@ -9,12 +9,17 @@ import (
 
 type InitCmd struct {
 	Force bool `help:"Replace an existing regular setup hook."`
+	Empty bool `help:"Install a hook that does nothing, for a repository that needs no setup."`
 }
 
 func (c *InitCmd) Run(rt *runtime) error {
 	application := app.App{Cwd: rt.cwd, Environ: rt.environ, GitRunner: rt.gitRunner}
-	result, err := application.Init(rt.ctx, app.InitOptions{Force: c.Force})
+	result, err := application.Init(rt.ctx, app.InitOptions{Force: c.Force, Empty: c.Empty})
 	if err != nil {
+		return err
+	}
+	if c.Empty {
+		_, err := fmt.Fprintf(rt.stdout, "Installed a setup hook that does nothing: %s\n", result.HookPath)
 		return err
 	}
 	return renderInitResult(rt.stdout, result)

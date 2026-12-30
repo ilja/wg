@@ -316,7 +316,11 @@ func (c *setupCmd) Run(rt *runtime) error {
 		return err
 	}
 	if !result.Ran {
-		return fmt.Errorf("no .config/setup.sh found; project setup was not run")
+		_, err := fmt.Fprintf(rt.stderr, `No setup hook: %s does not exist, so nothing was set up.
+Agent: ask the user if they want one. If yes, run `+"`wg init`"+` and adapt the script to this project.
+If this project needs no setup, run `+"`wg init --empty`"+` to stop this message.
+`, result.ScriptPath)
+		return err
 	}
 	return nil
 }
