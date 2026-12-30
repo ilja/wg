@@ -93,7 +93,7 @@ Follow the agent’s native extension conventions. Do not change global configur
 | `wg list [--json]` | List worktrees, marking the current one. |
 | `wg switch [name]` | Select a worktree; zsh integration changes your shell directory. |
 | `wg path <name>` | Print exactly the resolved worktree path. |
-| `wg init [--force]` | Install your reusable setup template for this clone. |
+| `wg init [--empty] [--force]` | Install your reusable setup template, or a hook that does nothing, for this clone. |
 | `wg new <branch> [base]` | Fetch `origin` when configured, then create a sibling worktree and branch from the explicit or resolved default base. |
 | `wg rebase [base]` | Fetch the base when available and run native `git rebase` in the current worktree. |
 | `wg copy-ignored --from <name> --to <name>` | Copy allowlisted ignored local files. |
@@ -160,7 +160,9 @@ cd ../demo-feature
 wg setup
 ```
 
-`wg setup` runs the primary worktree's script in the selected worktree. It supplies the same `WG_*` values as `wg env`; `WG_BASE` is empty because the creation base is not recorded. It fails if the script is missing or fails.
+`wg setup` runs the primary worktree's script in the selected worktree. It supplies the same `WG_*` values as `wg env`; `WG_BASE` is empty because the creation base is not recorded. It fails if the script fails.
+
+If the repository has no `.config/setup.sh`, `wg setup` succeeds and prints a hint that asks coding agents to check with you whether to add one. Outside a Git repository it succeeds and does nothing. This lets you run `wg setup` as a global worktree action in tools that stop when setup fails.
 
 ### A simple setup hook
 
@@ -209,7 +211,9 @@ The command always targets the primary worktree, creates its `.config` directory
 
 `wg init` never overwrites an existing `.config/setup.sh` by default. `wg init --force` can replace an existing regular file, but refuses directories, symbolic links, and other non-regular destinations.
 
-Every successful initialization prints the absolute hook path and reminds you to tailor it before running `wg new`:
+If a repository needs no setup, run `wg init --empty`. It installs a hook that does nothing, needs no template, and stops the hint from `wg setup`.
+
+Every successful initialization prints the absolute hook path. Unless you used `--empty`, it also reminds you to tailor it before running `wg new`:
 
 - Configure `.worktreeinclude` and use `wg copy-ignored` for eligible ignored files.
 - Create or update local environment files such as `.env`, `.env.local`, or `.envrc`.
